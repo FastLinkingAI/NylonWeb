@@ -62,8 +62,8 @@ style inspired by
 | `cgi/src/*Controller.c` | 7 business-logic Controllers (System / Network / Wifi / Firewall / Device / User / Status), each corresponding to `/etc/config/*` or `/proc/*`. |
 | `cgi/src/main.c` | The FastCGI main program (`nylonweb_cgi`), registers the Controllers and enters the `FCGX_Accept` loop. |
 | `webui/` | A Vue 3 + vue-router SPA with a Material Design 3-style theme, including light/dark mode switching. |
-| `deploy/uci-config/` | Simulated `/etc/config/*` configuration files (system / network / wireless / firewall / dhcp / users), allowing the Docker container to verify read/write behavior without a real OpenWrt device. |
-| `deploy/lighttpd.conf` | lighttpd configuration: static files, `mod_fastcgi` proxying `/rest` to the CGI, `mod_openssl` for HTTPS. |
+| `test/uci-config/` | Simulated `/etc/config/*` configuration files (system / network / wireless / firewall / dhcp / users), allowing the Docker container to verify read/write behavior without a real OpenWrt device. |
+| `cgi/conf/lighttpd.conf` | lighttpd configuration: static files, `mod_fastcgi` proxying `/rest` to the CGI, `mod_openssl` for HTTPS. |
 
 ### Login
 
@@ -76,9 +76,10 @@ and `vue-router` navigation guards protect the other pages.
 
 ```
 NylonWeb/
-├── Makefile                  # Top-level build flow (cjson → crest → cgi)
-├── Dockerfile                # Multi-stage build: webui-builder → runtime
-├── .dockerignore
+├── Makefile                  # Single build entry point (cjson → crest → cgi),
+│                              # plus docker-build/docker-run targets - no per-subdir
+│                              # Makefile, so the whole tree can be dropped
+│                              # as-is into a meta-openwrt / OpenWrt package feed
 ├── packges/
 │   ├── cJSON/                # Third-party JSON library (git submodule)
 │   └── cREST/                # Custom RESTful framework (git submodule)
@@ -88,10 +89,12 @@ NylonWeb/
 ├── cgi/
 │   ├── include/               # Headers for Controllers / UciUtil
 │   ├── src/                   # Implementations of Controllers / UciUtil / main.c
-│   └── Makefile
-├── deploy/
-│   ├── lighttpd.conf
-│   └── uci-config/            # Simulated /etc/config/*
+│   └── conf/
+│       └── lighttpd.conf      # lighttpd config (merge into the target's own conf.d)
+├── test/                       # Docker-based local/dev verification (not needed on-device)
+│   ├── Dockerfile
+│   ├── Dockerfile.dockerignore
+│   └── uci-config/             # Simulated /etc/config/*
 └── webui/                     # Vue3 SPA
     ├── src/{views,components,router,services,assets}
     └── vue.config.js
@@ -171,10 +174,17 @@ hasn't yet picked up the newly added `docker` group (WSL integration adds the us
 
 ```bash
 cd NylonWeb
-docker build -t nylonweb:test .
+
+# Either use the Makefile target...
+make docker-run
+
+# ...or build/run manually. The build context is the repo root (the
+# Dockerfile COPYs webui/, packges/, cgi/, test/uci-config/, ...), only the
+# Dockerfile itself lives under test/:
+docker build -f test/Dockerfile -t nylonweb:test .
 ```
 
-Build flow (inside the `Dockerfile`):
+Build flow (inside `test/Dockerfile`):
 
 1. **webui-builder** stage: `node:20`, runs `npm ci && npm run build` to produce `webui/dist`.
 2. **runtime** stage: `ubuntu:22.04`
@@ -184,12 +194,12 @@ Build flow (inside the `Dockerfile`):
      CMake configuration will fail).
    - Copies the project source code and runs `make all && make install` from the root
      directory, producing `/usr/local/bin/nylonweb_cgi`.
-   - Copies `deploy/uci-config/*` into `/etc/config/` to simulate an OpenWrt configuration
+   - Copies `test/uci-config/*` into `/etc/config/` to simulate an OpenWrt configuration
      environment.
    - Copies the static files produced by the `webui-builder` stage into `/var/www/public/`.
    - Generates a self-signed SSL certificate at build time into
      `/etc/lighttpd/ssl/server.pem`.
-   - Copies `deploy/lighttpd.conf`, exposing `8080` (HTTP) and `443` (HTTPS).
+   - Copies `cgi/conf/lighttpd.conf`, exposing `8080` (HTTP) and `443` (HTTPS).
 
 Measured build time (cold cache, including compiling lighttpd/fcgi2/libubox/uci) is about
 3–4 minutes.
@@ -293,7 +303,7 @@ approach:
 
 ### 2. Remove the simulated UCI files and use the device's real configuration
 
-- **Do not** copy `deploy/uci-config/*` onto the device's `/etc/config/`; those files are only
+- **Do not** copy `test/uci-config/*` onto the device's `/etc/config/`; those files are only
   mock data for development.
 - OpenWrt devices already come with `/etc/config/system`, `network`, `wireless`, `firewall`,
   and `dhcp`. `UciUtil.c` only calls standard `libuci` APIs (`uci_alloc_context` / `uci_load` /
@@ -311,7 +321,7 @@ approach:
   `luci-*` family), so you can simply run
   `opkg install lighttpd lighttpd-mod-fastcgi lighttpd-mod-openssl` instead of compiling from
   source as in the Dockerfile.
-- Merge the rules from `deploy/lighttpd.conf` (the `fastcgi.server` pointing to `/rest`, with
+- Merge the rules from `cgi/conf/lighttpd.conf` (the `fastcgi.server` pointing to `/rest`, with
   `bin-path` pointing to the cross-compiled `nylonweb_cgi`) into OpenWrt's
   `/etc/lighttpd/conf.d/` (or directly into `/etc/lighttpd/lighttpd.conf`), and check whether
   the paths conflict with other services on the device (e.g. an existing uhttpd/LuCI setup);
@@ -354,7 +364,7 @@ approach:
 
 ## Known Limitations
 
-- `deploy/uci-config/users` is a plaintext credentials file, intended only for local
+- `test/uci-config/users` is a plaintext credentials file, intended only for local
   simulation. **Do not** reuse this file format or its verification logic in a production
   environment.
 - The `nylonweb_cgi` binary compiled inside the Docker image is an x86_64 binary and **cannot**

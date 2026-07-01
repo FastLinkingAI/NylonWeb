@@ -7,9 +7,11 @@
 # extra stages to build the Vue3 UI and OpenWrt's libubox/uci so the cgi
 # app can read/write real UCI config files.
 #
-#   docker build -t nylonweb .
+#   docker build -f test/Dockerfile -t nylonweb .   (run from the repo root)
 #   docker run -d -p 8080:8080 -p 8443:443 nylonweb
 #   open http://localhost:8080  (admin / admin123)
+#
+# Or simply: make docker-run
 
 # ---------------------------------------------------------------------------
 # Stage 1: build the Vue3 web UI
@@ -89,7 +91,7 @@ RUN make all \
 
 # --- mock UCI config (acts as the router's /etc/config) ------------------
 RUN mkdir -p /etc/config
-COPY deploy/uci-config/ /etc/config/
+COPY test/uci-config/ /etc/config/
 
 # --- web UI static build ---------------------------------------------------
 COPY --from=webui-builder /webui/dist/ /var/www/public/
@@ -102,7 +104,7 @@ RUN openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
   && rm -f /tmp/nylonweb.key /tmp/nylonweb.crt \
   && chmod 600 /etc/lighttpd/ssl/server.pem
 
-COPY deploy/lighttpd.conf /etc/lighttpd/lighttpd.conf
+COPY cgi/conf/lighttpd.conf /etc/lighttpd/lighttpd.conf
 
 EXPOSE 8080 443
 
