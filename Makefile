@@ -97,9 +97,16 @@ clean:
 docker-build:
 	docker build -f $(DOCKER_DIR)/Dockerfile -t $(DOCKER_IMAGE) .
 
-docker-run: docker-build
-	-docker rm -f $(DOCKER_NAME) >/dev/null 2>&1
+docker-run: docker-build docker-clean
 	docker run -d --name $(DOCKER_NAME) -p $(HTTP_PORT):8080 -p $(HTTPS_PORT):443 $(DOCKER_IMAGE)
 
+# Removes our own test container by name, and also force-removes *any*
+# container (regardless of name) currently bound to HTTP_PORT/HTTPS_PORT on
+# the host - e.g. a container started manually via the README's "docker run
+# --name nylonweb -p 18080:8080 -p 18443:443 ..." steps - so a stale
+# container never blocks the next `make docker-run` with "port is already
+# allocated".
 docker-clean:
 	-docker rm -f $(DOCKER_NAME) >/dev/null 2>&1
+	-docker ps -aq --filter "publish=$(HTTP_PORT)" | xargs -r docker rm -f
+	-docker ps -aq --filter "publish=$(HTTPS_PORT)" | xargs -r docker rm -f
