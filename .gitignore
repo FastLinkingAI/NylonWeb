@@ -1,0 +1,26 @@
+# Build artifacts
+*.o
+*.so
+*.so.*
+cgi/obj/
+cgi/nylonweb_cgi
+packges/cREST/apps/example/example
+.synthcheck/
+
+# Web UI
+webui/node_modules/
+webui/dist/
+webui/.env.local
+webui/.env.*.local
+webui/npm-debug.log*
+webui/yarn-debug.log*
+webui/yarn-error.log*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Docker / local test artifacts
+*.log

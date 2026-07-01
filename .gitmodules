@@ -1,0 +1,6 @@
+[submodule "packges/cJSON"]
+	path = packges/cJSON
+	url = git@github.com:DaveGamble/cJSON.git
+[submodule "packges/cREST"]
+	path = packges/cREST
+	url = git@github.com:JeffTsengTwn/cREST.git

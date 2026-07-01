@@ -1,0 +1,10 @@
+**/.git
+**/node_modules
+webui/dist
+packges/cJSON/tests
+packges/cJSON/fuzzing
+packges/cREST/apps
+**/*.o
+**/*.so
+cgi/obj
+cgi/nylonweb_cgi
